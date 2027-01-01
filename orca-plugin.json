@@ -1,0 +1,83 @@
+{
+  "manifestVersion": 2,
+  "id": "vault-studio",
+  "name": "Vault Studio",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": {
+    "name": "tree462214",
+    "url": "https://github.com/tree462214"
+  },
+  "repository": "https://github.com/tree462214/orca-vault-studio",
+  "description": "Independent Markdown vault workspace for Obsidian-compatible vaults in Orca — Live Preview, drag-and-drop split panes, Bases (.base), and Graph View. Not affiliated with Obsidian (Dynalist Inc.).",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.jpg",
+    "alt": "Vault Studio workspace with split markdown editor, vault explorer, and knowledge graph inside Orca"
+  },
+  "engines": {
+    "orca": ">=1.4.291"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "vault-studio",
+        "title": "Vault Studio",
+        "icon": "book",
+        "entry": "src/panel/index.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "vault-workspace",
+        "title": "Vault Studio",
+        "extensions": [".ovault", ".md"],
+        "priority": "option",
+        "contentKind": "text",
+        "frame": "isolated",
+        "entry": "src/editor/index.html"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "ovault",
+        "title": "Vault Studio Tab",
+        "extension": ".ovault"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-studio-tab",
+        "title": "Open Vault Studio in Main Tab"
+      }
+    ],
+    "settings": [
+      {
+        "key": "vaultPath",
+        "title": "Vault Path",
+        "description": "Path to your local Markdown / Obsidian-compatible vault folder (supports ~/ expansion).",
+        "type": "string",
+        "default": "~/Documents/Obsidian Vault"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}

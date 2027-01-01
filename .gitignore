@@ -1,0 +1,6 @@
+.orca/
+.DS_Store
+node_modules/
+docs/superpowers/
+assets/*-raw.png
+*.log

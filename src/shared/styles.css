@@ -361,6 +361,10 @@ svg.obs-icon {
   overflow: hidden;
 }
 
+.obs-shell.is-narrow-viewport:not(.is-sidebar-collapsed) .obs-sidebar {
+  max-width: min(268px, 78vw);
+}
+
 .obs-sidebar-header {
   display: flex;
   align-items: center;
@@ -2909,6 +2913,10 @@ html.light .obs-hl-code {
   flex-basis: 0;
   width: 0;
   border-left-color: transparent;
+}
+
+.obs-shell.is-narrow-viewport:not(.is-right-sidebar-collapsed) .obs-right-sidebar {
+  max-width: min(250px, 78vw);
 }
 
 .obs-right-sidebar-header {

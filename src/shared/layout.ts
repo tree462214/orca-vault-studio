@@ -427,3 +427,110 @@ export function openGraphOnRight(layout: WorkspaceLayout): WorkspaceLayout {
     activeLeafId: graphLeaf.id,
   }
 }
+
+export const NARROW_VIEWPORT_BREAKPOINT = 960
+export const SINGLE_SIDEBAR_BREAKPOINT = 720
+
+export interface ResponsiveSidebarState {
+  leftCollapsed: boolean
+  rightCollapsed: boolean
+  isNarrow: boolean
+  widePreference: {
+    leftCollapsed: boolean
+    rightCollapsed: boolean
+  }
+}
+
+export function createResponsiveSidebarState(
+  initialWidth: number,
+  breakpoint: number = NARROW_VIEWPORT_BREAKPOINT
+): ResponsiveSidebarState {
+  const isNarrow = Number.isFinite(initialWidth) && initialWidth > 0 && initialWidth < breakpoint
+  return {
+    leftCollapsed: isNarrow,
+    rightCollapsed: isNarrow,
+    isNarrow,
+    widePreference: {
+      leftCollapsed: false,
+      rightCollapsed: false,
+    },
+  }
+}
+
+export function applyViewportWidth(
+  prev: ResponsiveSidebarState,
+  width: number,
+  breakpoint: number = NARROW_VIEWPORT_BREAKPOINT
+): { next: ResponsiveSidebarState; changed: boolean } {
+  if (!Number.isFinite(width) || width <= 0) {
+    return { next: prev, changed: false }
+  }
+
+  const nextNarrow = width < breakpoint
+  if (nextNarrow === prev.isNarrow) {
+    return { next: prev, changed: false }
+  }
+
+  if (nextNarrow) {
+    return {
+      next: {
+        leftCollapsed: true,
+        rightCollapsed: true,
+        isNarrow: true,
+        widePreference: {
+          leftCollapsed: prev.leftCollapsed,
+          rightCollapsed: prev.rightCollapsed,
+        },
+      },
+      changed: true,
+    }
+  }
+
+  return {
+    next: {
+      leftCollapsed: prev.widePreference.leftCollapsed,
+      rightCollapsed: prev.widePreference.rightCollapsed,
+      isNarrow: false,
+      widePreference: prev.widePreference,
+    },
+    changed: true,
+  }
+}
+
+export function setSidebarCollapsed(
+  prev: ResponsiveSidebarState,
+  side: 'left' | 'right',
+  collapsed: boolean,
+  currentWidth?: number
+): ResponsiveSidebarState {
+  let leftCollapsed = side === 'left' ? collapsed : prev.leftCollapsed
+  let rightCollapsed = side === 'right' ? collapsed : prev.rightCollapsed
+
+  const enforceSingleSidebar =
+    prev.isNarrow &&
+    !collapsed &&
+    typeof currentWidth === 'number' &&
+    Number.isFinite(currentWidth) &&
+    currentWidth > 0 &&
+    currentWidth < SINGLE_SIDEBAR_BREAKPOINT
+
+  if (enforceSingleSidebar) {
+    if (side === 'left') {
+      rightCollapsed = true
+    } else {
+      leftCollapsed = true
+    }
+  }
+
+  return {
+    ...prev,
+    leftCollapsed,
+    rightCollapsed,
+    widePreference: prev.isNarrow
+      ? prev.widePreference
+      : {
+          leftCollapsed,
+          rightCollapsed,
+        },
+  }
+}

@@ -11,8 +11,10 @@ import type {
 import { defaultBaseConfig, serializeBaseYaml } from './base.ts'
 import { ObsidianGraph } from './graph.ts'
 import {
+  applyViewportWidth,
   closeTab,
   createInitialLayout,
+  createResponsiveSidebarState,
   findLeaf,
   listLeaves,
   moveOrSplitTab,
@@ -22,10 +24,12 @@ import {
   openTabInLeaf,
   replaceTabInLeaf,
   setActiveTab,
+  setSidebarCollapsed,
   setSplitRatio,
   setTabViewMode,
   type DropZone,
   type PaneViewMode,
+  type ResponsiveSidebarState,
   type TabItem,
   type WorkspaceLayout
 } from './layout.ts'
@@ -412,9 +416,11 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
   let docSession: EditorSession<string> | null = null
   let graph: ObsidianGraph | null = null
   let graphResizeObserver: ResizeObserver | null = null
+  let shellResizeObserver: ResizeObserver | null = null
   let panelLiveEditor: LivePreviewEditor | null = null
   let paneWorkspace: PaneWorkspace | null = null
   let workspaceLayout: WorkspaceLayout = createInitialLayout()
+  let responsiveSidebars: ResponsiveSidebarState = createResponsiveSidebarState(0)
 
   interface NoteBuffer {
     path: string
@@ -787,9 +793,7 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
     rightSidebarToggleBtn.innerHTML = `${ICONS.link}<span class="obs-backlinks-count">0</span>`
     rightBacklinksCountEl = rightSidebarToggleBtn.querySelector('.obs-backlinks-count')
     rightSidebarToggleBtn.addEventListener('click', () => {
-      state.rightSidebarCollapsed = !state.rightSidebarCollapsed
-      renderViewChrome()
-      window.setTimeout(() => paneWorkspace?.resizeGraphs(), 180)
+      setRightSidebar(!state.rightSidebarCollapsed)
     })
 
     const quickSwitchBtn = document.createElement('button')
@@ -873,9 +877,7 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
     rightCloseBtn.title = 'Collapse right sidebar'
     rightCloseBtn.innerHTML = ICONS.x
     rightCloseBtn.addEventListener('click', () => {
-      state.rightSidebarCollapsed = true
-      renderViewChrome()
-      window.setTimeout(() => paneWorkspace?.resizeGraphs(), 180)
+      setRightSidebar(true)
     })
     rightHeader.appendChild(rightCloseBtn)
 
@@ -888,6 +890,65 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
   }
 
   root.appendChild(shell)
+
+  const getShellWidth = (): number => {
+    const measured = shell.clientWidth || root.clientWidth || window.innerWidth || 0
+    return Number.isFinite(measured) && measured > 0 ? measured : 0
+  }
+
+  const syncSidebarStateFromResponsive = (): void => {
+    state.sidebarCollapsed = responsiveSidebars.leftCollapsed
+    state.rightSidebarCollapsed = responsiveSidebars.rightCollapsed
+  }
+
+  const scheduleSidebarGraphResize = (): void => {
+    window.setTimeout(() => {
+      graph?.resize()
+      paneWorkspace?.resizeGraphs()
+    }, 180)
+  }
+
+  const setLeftSidebar = (collapsed: boolean): void => {
+    responsiveSidebars = setSidebarCollapsed(responsiveSidebars, 'left', collapsed, getShellWidth())
+    syncSidebarStateFromResponsive()
+    renderViewChrome()
+    scheduleSidebarGraphResize()
+  }
+
+  const setRightSidebar = (collapsed: boolean): void => {
+    responsiveSidebars = setSidebarCollapsed(
+      responsiveSidebars,
+      'right',
+      collapsed,
+      getShellWidth()
+    )
+    syncSidebarStateFromResponsive()
+    renderViewChrome()
+    scheduleSidebarGraphResize()
+  }
+
+  const handleViewportResize = (): void => {
+    if (isPanel) return
+    const width = getShellWidth()
+    const { next, changed } = applyViewportWidth(responsiveSidebars, width)
+    if (!changed) return
+    responsiveSidebars = next
+    syncSidebarStateFromResponsive()
+    renderViewChrome()
+    scheduleSidebarGraphResize()
+  }
+
+  if (!isPanel) {
+    responsiveSidebars = createResponsiveSidebarState(getShellWidth())
+    syncSidebarStateFromResponsive()
+    if (typeof ResizeObserver !== 'undefined') {
+      shellResizeObserver = new ResizeObserver(() => {
+        handleViewportResize()
+      })
+      shellResizeObserver.observe(shell)
+    }
+    window.addEventListener('resize', handleViewportResize)
+  }
 
   // --- Mount LivePreviewEditor for Panel Edit View ---
   if (isPanel) {
@@ -1765,6 +1826,7 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
       btn.classList.toggle('is-active', key === activeView)
     }
 
+    shell.classList.toggle('is-narrow-viewport', !isPanel && responsiveSidebars.isNarrow)
     shell.classList.toggle('is-sidebar-collapsed', !isPanel && state.sidebarCollapsed)
     shell.classList.toggle('is-right-sidebar-collapsed', !isPanel && state.rightSidebarCollapsed)
     rightSidebarToggleBtn?.classList.toggle('is-active', !state.rightSidebarCollapsed)
@@ -3702,45 +3764,40 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
       {
         title: 'Right Sidebar: Show Backlinks',
         run: () => {
-          state.rightSidebarCollapsed = false
           state.rightSidebarTab = 'backlinks'
           for (const [k, b] of rightSidebarTabButtons.entries()) b.classList.toggle('is-active', k === 'backlinks')
-          renderViewChrome()
+          setRightSidebar(false)
           renderRightSidebar()
         }
       },
       {
         title: 'Right Sidebar: Show Outline',
         run: () => {
-          state.rightSidebarCollapsed = false
           state.rightSidebarTab = 'outline'
           for (const [k, b] of rightSidebarTabButtons.entries()) b.classList.toggle('is-active', k === 'outline')
-          renderViewChrome()
+          setRightSidebar(false)
           renderRightSidebar()
         }
       },
       {
         title: 'Right Sidebar: Show Local Graph',
         run: () => {
-          state.rightSidebarCollapsed = false
           state.rightSidebarTab = 'local-graph'
           for (const [k, b] of rightSidebarTabButtons.entries()) b.classList.toggle('is-active', k === 'local-graph')
-          renderViewChrome()
+          setRightSidebar(false)
           renderRightSidebar()
         }
       },
       {
         title: 'Toggle Left File Explorer Sidebar',
         run: () => {
-          state.sidebarCollapsed = !state.sidebarCollapsed
-          renderViewChrome()
+          setLeftSidebar(!state.sidebarCollapsed)
         }
       },
       {
         title: 'Toggle Right Sidebar',
         run: () => {
-          state.rightSidebarCollapsed = !state.rightSidebarCollapsed
-          renderViewChrome()
+          setRightSidebar(!state.rightSidebarCollapsed)
         }
       },
       { title: 'Navigate Back', shortcut: '⌘[', run: () => navigateHistory(-1) },
@@ -4272,12 +4329,7 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
   }
 
   sidebarToggleBtn?.addEventListener('click', () => {
-    state.sidebarCollapsed = !state.sidebarCollapsed
-    renderViewChrome()
-    window.setTimeout(() => {
-      graph?.resize()
-      paneWorkspace?.resizeGraphs()
-    }, 180)
+    setLeftSidebar(!state.sidebarCollapsed)
   })
 
   newNoteBtn.addEventListener('click', () => openNewNoteBanner())
@@ -4389,8 +4441,7 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
     if (mod && e.key.toLowerCase() === 'k') {
       e.preventDefault()
       if (!isPanel && state.sidebarCollapsed) {
-        state.sidebarCollapsed = false
-        renderViewChrome()
+        setLeftSidebar(false)
       }
       searchInput.focus()
       searchInput.select()
@@ -4558,6 +4609,8 @@ export async function mountObsidianStudio(root: HTMLElement, options: MountOptio
       if (buf.saveTimer !== null) window.clearTimeout(buf.saveTimer)
     }
     window.removeEventListener('keydown', onGlobalKeyDown)
+    window.removeEventListener('resize', handleViewportResize)
+    shellResizeObserver?.disconnect()
     graphResizeObserver?.disconnect()
     graph?.destroy()
     disposeLocalGraph()

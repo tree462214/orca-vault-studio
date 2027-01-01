@@ -1,17 +1,21 @@
 import { assert, test } from 'orca/testing'
 import {
+  applyViewportWidth,
   closeTab,
   computeDropZone,
   createInitialLayout,
+  createResponsiveSidebarState,
   findLeaf,
   listLeaves,
   moveOrSplitTab,
+  NARROW_VIEWPORT_BREAKPOINT,
   nextUntitledBasePath,
   nextUntitledNotePath,
   openGraphOnRight,
   openTabInLeaf,
   replaceTabInLeaf,
   setActiveTab,
+  setSidebarCollapsed,
   setSplitRatio,
   setTabViewMode,
   type LeafNode,
@@ -292,4 +296,72 @@ test('replaceTabInLeaf transforms a New Tab in-place and nextUntitledBasePath av
   assert.equal(nextUntitledBasePath([], ''), 'Untitled.base')
   assert.equal(nextUntitledBasePath(['Untitled.base'], 'DB'), 'DB/Untitled.base')
   assert.equal(nextUntitledBasePath(['DB/Untitled.base'], 'DB'), 'DB/Untitled 1.base')
+})
+
+test('responsive sidebars start collapsed on narrow viewports and open on wide viewports', () => {
+  const narrow = createResponsiveSidebarState(780)
+  assert.equal(narrow.isNarrow, true)
+  assert.equal(narrow.leftCollapsed, true)
+  assert.equal(narrow.rightCollapsed, true)
+
+  const wide = createResponsiveSidebarState(1280)
+  assert.equal(wide.isNarrow, false)
+  assert.equal(wide.leftCollapsed, false)
+  assert.equal(wide.rightCollapsed, false)
+
+  // Non-positive width defaults to wide (e.g. hidden/unmeasured frame)
+  const zero = createResponsiveSidebarState(0)
+  assert.equal(zero.isNarrow, false)
+  assert.equal(zero.leftCollapsed, false)
+  assert.equal(zero.rightCollapsed, false)
+})
+
+test('applyViewportWidth collapses both sidebars when narrowing and restores wide preference when widening', () => {
+  let state = createResponsiveSidebarState(1280)
+  // User closes right sidebar on wide screen
+  state = setSidebarCollapsed(state, 'right', true, 1280)
+  assert.equal(state.leftCollapsed, false)
+  assert.equal(state.rightCollapsed, true)
+
+  // Shrink below breakpoint -> both collapse
+  const narrowed = applyViewportWidth(state, NARROW_VIEWPORT_BREAKPOINT - 40)
+  assert.equal(narrowed.changed, true)
+  assert.equal(narrowed.next.isNarrow, true)
+  assert.equal(narrowed.next.leftCollapsed, true)
+  assert.equal(narrowed.next.rightCollapsed, true)
+
+  // User manually opens left sidebar while still narrow -> small resize must not re-collapse it
+  const openedLeft = setSidebarCollapsed(narrowed.next, 'left', false, 800)
+  assert.equal(openedLeft.leftCollapsed, false)
+  assert.equal(openedLeft.rightCollapsed, true)
+
+  const jitter = applyViewportWidth(openedLeft, 760)
+  assert.equal(jitter.changed, false)
+  assert.equal(jitter.next.leftCollapsed, false)
+
+  // Hidden tab (width = 0) should be ignored
+  const hidden = applyViewportWidth(openedLeft, 0)
+  assert.equal(hidden.changed, false)
+  assert.equal(hidden.next.isNarrow, true)
+
+  // Widen back above breakpoint -> restores original wide-screen preference (left open, right closed)
+  const widened = applyViewportWidth(openedLeft, 1200)
+  assert.equal(widened.changed, true)
+  assert.equal(widened.next.isNarrow, false)
+  assert.equal(widened.next.leftCollapsed, false)
+  assert.equal(widened.next.rightCollapsed, true)
+})
+
+test('setSidebarCollapsed keeps sidebars mutually exclusive on very narrow screens (< 720px)', () => {
+  let state = createResponsiveSidebarState(640)
+  assert.equal(state.leftCollapsed, true)
+  assert.equal(state.rightCollapsed, true)
+
+  state = setSidebarCollapsed(state, 'left', false, 640)
+  assert.equal(state.leftCollapsed, false)
+  assert.equal(state.rightCollapsed, true)
+
+  state = setSidebarCollapsed(state, 'right', false, 640)
+  assert.equal(state.leftCollapsed, true)
+  assert.equal(state.rightCollapsed, false)
 })
